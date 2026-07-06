@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LazyRTM - 追溯矩陣產生器</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; background: #f5f7fa; color: #333; padding: 30px; }
+.container { max-width: 900px; margin: 0 auto; }
+h1 { font-size: 24px; margin-bottom: 8px; }
+.subtitle { color: #666; margin-bottom: 24px; }
+.card { background: #fff; border-radius: 8px; padding: 24px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+.card h2 { font-size: 16px; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid #eee; }
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; font-weight: bold; margin-bottom: 6px; font-size: 14px; }
+.file-zone { border: 2px dashed #ccc; border-radius: 6px; padding: 20px; text-align: center; cursor: pointer; transition: border-color 0.2s; }
+.file-zone:hover, .file-zone.dragover { border-color: #4472C4; background: #f0f4ff; }
+.file-zone p { color: #999; font-size: 14px; }
+.file-list { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+.file-tag { background: #e8f0fe; border: 1px solid #4472C4; border-radius: 4px; padding: 4px 10px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.file-tag .remove { cursor: pointer; color: #999; font-weight: bold; }
+.file-tag .remove:hover { color: #c00; }
+.btn { background: #4472C4; color: #fff; border: none; border-radius: 4px; padding: 10px 24px; font-size: 14px; cursor: pointer; font-weight: bold; }
+.btn:hover { background: #365a9b; }
+.btn:disabled { background: #999; cursor: not-allowed; }
+.config-row { display: flex; gap: 12px; margin-bottom: 12px; align-items: center; }
+.config-row select, .config-row input { flex: 1; padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+.rule-item { display: flex; gap: 8px; align-items: center; background: #f9f9f9; padding: 8px 12px; border-radius: 4px; margin-bottom: 6px; }
+.rule-item .arrow { color: #999; }
+.status { display: none; margin-top: 16px; padding: 12px 16px; border-radius: 4px; font-size: 14px; }
+.status.success { display: block; background: #e8f5e9; border: 1px solid #4caf50; }
+.status.error { display: block; background: #fce4ec; border: 1px solid #e53935; }
+.status.loading { display: block; background: #e3f2fd; border: 1px solid #2196f3; }
+.status a { color: #4472C4; font-weight: bold; }
+.status .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #2196f3; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 8px; vertical-align: middle; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.detect-result { margin-top: 12px; padding: 12px; background: #f0f4ff; border-radius: 4px; font-size: 13px; line-height: 1.6; }
+.detect-result .doc-item { display: inline-block; background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 2px 8px; margin: 2px; font-size: 12px; }
+.rule-add { margin-top: 8px; }
+.rule-add button { background: none; border: 1px solid #4472C4; color: #4472C4; border-radius: 4px; padding: 4px 12px; cursor: pointer; font-size: 12px; }
+.rule-add button:hover { background: #e8f0fe; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>LazyRTM</h1>
+<p class="subtitle">EN50126 / EN50128 文件追溯矩陣自動產生器</p>
+
+<div class="card">
+<h2>1. 上傳文件</h2>
+<div class="form-group">
+<label>選擇 .docx 及 .xlsx 檔案</label>
+<div class="file-zone" id="dropZone">
+<p>點擊選擇檔案 或 拖曳文件至此區域</p>
+</div>
+<div class="file-list" id="fileList"></div>
+<input type="file" id="fileInput" multiple accept=".docx,.xlsx,.xlsm" style="display:none">
+</div>
+</div>
+
+<div class="card">
+<h2>2. 文件類型偵測結果</h2>
+<div class="detect-result" id="detectResult">
+尚未上傳文件
+</div>
+</div>
+
+<div class="card">
+<h2>3. 產生追溯矩陣</h2>
+<button class="btn" id="generateBtn" disabled onclick="generate()">產生追溯矩陣</button>
+<div class="status" id="status"></div>
+</div>
+</div>
+
+<script>
+const knownTypes = {
+    'SYS-001': { prefix: 'SYR', label: '系統需求規範' },
+    'SYS-005': { prefix: 'SAD', label: '系統架構規範' },
+    'SW-001': { prefix: 'SWR', label: '軟體需求規範' },
+    'SW-003': { prefix: 'SWAD', label: '軟體架構規範' },
+    'SYS-002': { prefix: 'SYRT', label: '系統需求測試規範' },
+    '軟體元件設計需求追溯表': { prefix: 'SWC', label: '軟體元件設計規範' },
+};
+
+let uploadedFiles = [];
+
+function detectType(filename) {
+    for (const [pattern, info] of Object.entries(knownTypes)) {
+        if (filename.includes(pattern)) return info;
+    }
+    return null;
+}
+
+document.getElementById('dropZone').addEventListener('click', () => {
+    document.getElementById('fileInput').click();
+});
+
+document.getElementById('dropZone').addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.currentTarget.classList.add('dragover');
+});
+
+document.getElementById('dropZone').addEventListener('dragleave', (e) => {
+    e.currentTarget.classList.remove('dragover');
+});
+
+document.getElementById('dropZone').addEventListener('drop', (e) => {
+    e.preventDefault();
+    e.currentTarget.classList.remove('dragover');
+    handleFiles(e.dataTransfer.files);
+});
+
+document.getElementById('fileInput').addEventListener('change', (e) => {
+    handleFiles(e.target.files);
+});
+
+function handleFiles(files) {
+    for (const file of files) {
+        if (!uploadedFiles.find(f => f.name === file.name)) {
+            uploadedFiles.push(file);
+        }
+    }
+    renderFileList();
+    detectDocuments();
+}
+
+function removeFile(name) {
+    uploadedFiles = uploadedFiles.filter(f => f.name !== name);
+    renderFileList();
+    detectDocuments();
+}
+
+function renderFileList() {
+    const container = document.getElementById('fileList');
+    container.innerHTML = uploadedFiles.map(f =>
+        `<span class="file-tag">
+            ${f.name}
+            <span class="remove" onclick="removeFile('${f.name}')">&times;</span>
+        </span>`
+    ).join('');
+}
+
+function detectDocuments() {
+    const result = document.getElementById('detectResult');
+    const btn = document.getElementById('generateBtn');
+
+    if (uploadedFiles.length === 0) {
+        result.innerHTML = '尚未上傳文件';
+        btn.disabled = true;
+        return;
+    }
+
+    let html = '';
+    const detected = [];
+
+    for (const f of uploadedFiles) {
+        const info = detectType(f.name);
+        if (info) {
+            html += `<span class="doc-item">${info.prefix}</span> ${f.name} → <strong>${info.label}</strong><br>`;
+            detected.push(info.prefix);
+        } else {
+            html += `<span class="doc-item">?</span> ${f.name} → <strong>無法識別</strong><br>`;
+        }
+    }
+
+    const hasSYR = detected.includes('SYR');
+    const hasSAD = detected.includes('SAD');
+    const hasSWR = detected.includes('SWR');
+    const hasSWAD = detected.includes('SWAD');
+    const hasSYRT = detected.includes('SYRT');
+    const hasSWC = detected.includes('SWC');
+    const found = [hasSYR, hasSAD, hasSWR, hasSWAD, hasSYRT, hasSWC].filter(Boolean).length;
+
+    result.innerHTML = html + `<br><small>已識別 ${found}/6 種文件類型`;
+    btn.disabled = (found < 2);
+}
+
+async function generate() {
+    const status = document.getElementById('status');
+    const btn = document.getElementById('generateBtn');
+
+    status.className = 'status loading';
+    status.innerHTML = '<span class="spinner"></span>正在處理文件，請稍候...';
+    btn.disabled = true;
+
+    const formData = new FormData();
+    for (const f of uploadedFiles) {
+        formData.append('files', f);
+    }
+
+    try {
+        const resp = await fetch('/api/generate', { method: 'POST', body: formData });
+        if (!resp.ok) {
+            const err = await resp.json();
+            throw new Error(err.detail || '處理失敗');
+        }
+
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '追溯矩陣.xlsx';
+        a.click();
+        URL.revokeObjectURL(url);
+
+        status.className = 'status success';
+        status.innerHTML = '✅ 追溯矩陣產生成功！下載已開始。';
+    } catch (err) {
+        status.className = 'status error';
+        status.innerHTML = '❌ ' + err.message;
+    } finally {
+        btn.disabled = false;
+    }
+}
+</script>
+</body>
+</html>

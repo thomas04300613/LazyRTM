@@ -1,0 +1,88 @@
+documents:
+  - prefix: SYR
+    filename_pattern: SYS-001
+    label: 系統需求規範
+    parser: standard
+    id_pattern: SYR_[A-Z]{2}_\d+[ _]?[SBI]*
+    fields:
+      id: [需求編號, 編號]
+      title: heading
+      description: 描述
+      source: 來源
+      sil: 安全等級
+
+  - prefix: SAD
+    filename_pattern: SYS-005
+    label: 系統架構規範
+    parser: standard
+    id_pattern: SAD_[A-Z]{2}_\d+[ _]?[SBI]*
+    fields:
+      id: [需求編號, 編號]
+      title: heading
+      description: 描述
+      source: 來源
+      sil: 安全等級
+
+  - prefix: SWR
+    filename_pattern: SW-001
+    label: 軟體需求規範
+    parser: standard
+    id_pattern: SWR_[A-Z]{2}_\d+[ _]?[SBI]*
+    fields:
+      id: [需求編號, 編號]
+      title: heading
+      description: 描述
+      source: 來源
+      sil: 安全等級
+
+  - prefix: SWAD
+    filename_pattern: SW-003
+    label: 軟體架構規範
+    parser: swad
+    id_pattern: SWAD_[A-Z]{2}_\d+[ _]?[SBI]*
+    fields:
+      id: [軟體架構編號, 架構編號]
+      title: heading
+      description: [功能描述, 描述]
+      source: [軟體需求編號, 需求編號, 需求來源]
+      sil: 安全等級
+
+  - prefix: SYRT
+    filename_pattern: SYS-002
+    label: 系統需求測試規範
+    parser: syrt
+    id_pattern: SYRT_[A-Z0-9]+_TC\d+
+    fields:
+      id: null
+      title: null
+      description: null
+      source: null
+      sil: null
+
+  - prefix: SWC
+    filename_pattern: 軟體元件設計需求追溯表
+    label: 軟體元件設計規範
+    parser: swc
+    id_pattern: SWC_[A-Z0-9]{2}_\d+(?:_\d+)*
+    fields:
+      id: 軟體元件編號
+      title: 功能清單
+      description: 功能清單
+      source: 軟體架構編號
+
+trace_rules:
+  - from: SAD
+    to: SYR
+    field: 來源
+  - from: SWR
+    to: SAD
+    field: 來源
+  - from: SWAD
+    to: SWR
+    field: [軟體需求編號, 需求編號, 需求來源]
+  - from: SYRT
+    to: SYR
+    source_file: xlsx
+  - from: SWC
+    to: SWAD
+    field: 軟體架構編號
